@@ -251,6 +251,11 @@ export default function BrockFamilyHub() {
   const [mealDay, setMealDay]   = useState('')
   const [mealText, setMealText] = useState('')
 
+  // Grocery list (persisted)
+  const [grocery, setGrocery]       = useState([])
+  const [groceryText, setGroceryText] = useState('')
+  const [groceryCat, setGroceryCat]  = useState('Produce')
+
   // Notes (persisted)
   const [notes, setNotes]       = useState([])
   const [noteText, setNoteText] = useState('')
@@ -288,6 +293,12 @@ export default function BrockFamilyHub() {
       Sat:'Grilled burgers',
       Sun:'Borscht (Tanya\'s recipe) 🇺🇦',
     }))
+    setGrocery(loadLS('grocery', [
+      { id:1, text:'Whole milk', cat:'Dairy', done:false },
+      { id:2, text:'Chicken breasts', cat:'Meat', done:false },
+      { id:3, text:'Spinach', cat:'Produce', done:false },
+      { id:4, text:'Olive oil', cat:'Pantry', done:false },
+    ]))
     setEvents(loadLS('events', [
       { id:1, title:"Monroe T-ball", date:'2026-05-16', time:'09:30', location:'2417 Vista LN field', description:"Don't forget Monroe's cleats! ⚾", color:C.monroe },
       { id:2, title:"Westminster Last Day", date:'2026-05-22', time:'', location:'Westminster School', description:'Last day of school for Monroe', color:C.sky },
@@ -304,6 +315,7 @@ export default function BrockFamilyHub() {
   useEffect(() => { if(mounted) saveLS('tasks', tasks) }, [tasks, mounted])
   useEffect(() => { if(mounted) saveLS('notes', notes) }, [notes, mounted])
   useEffect(() => { if(mounted) saveLS('meals', meals) }, [meals, mounted])
+  useEffect(() => { if(mounted) saveLS('grocery', grocery) }, [grocery, mounted])
   useEffect(() => { if(mounted) saveLS('events', events) }, [events, mounted])
   useEffect(() => { if(mounted) saveLS('customCamps', customCamps) }, [customCamps, mounted])
 
@@ -421,6 +433,17 @@ export default function BrockFamilyHub() {
     setMeals(p => ({ ...p, [mealDay]: mealText.trim() }))
     setMealText(''); setMealDay('')
   }
+
+  // Grocery helpers
+  const GROCERY_CATS = ['Produce','Dairy','Meat','Pantry','Other']
+  const GROCERY_COLORS = { Produce:C.sage, Dairy:C.sky, Meat:C.rose, Pantry:C.stone, Other:C.lavender }
+  const addGrocery = () => {
+    if (!groceryText.trim()) return
+    setGrocery(p => [...p, { id:Date.now(), text:groceryText.trim(), cat:groceryCat, done:false }])
+    setGroceryText('')
+  }
+  const toggleGrocery = id => setGrocery(p => p.map(g => g.id===id ? {...g, done:!g.done} : g))
+  const clearGroceryDone = () => setGrocery(p => p.filter(g => !g.done))
 
   const fmtTime = d => { const h=d.getHours(),m=String(d.getMinutes()).padStart(2,'0'); return `${h%12||12}:${m} ${h>=12?'PM':'AM'}` }
   const wEmoji = WMO_EMOJI[weather?.code??1] ?? '🌤️'
@@ -757,6 +780,63 @@ export default function BrockFamilyHub() {
                       onKeyDown={e=>e.key==='Enter'&&setMeal()}
                       placeholder="Meal…" style={{ ...s.input, flex:1, padding:'5px 8px', fontSize:'0.65rem' }} />
                     <button onClick={setMeal} style={{ ...s.btn(C.stone), padding:'5px 10px', fontSize:'0.6rem' }}>Set</button>
+                  </div>
+                </div>
+
+                {/* Grocery List */}
+                <div style={s.card()}>
+                  <div style={{ ...s.sectionLabel, justifyContent:'space-between' }}>
+                    <span style={{ display:'flex', alignItems:'center', gap:8 }}>
+                      {ru?'Список покупок':'Grocery List'}<div style={s.labelLine}/>
+                    </span>
+                    {grocery.some(g=>g.done) && (
+                      <button onClick={clearGroceryDone} style={{
+                        background:'none', border:'none', cursor:'pointer',
+                        fontSize:'0.58rem', color:C.muted, fontFamily:"'Outfit',sans-serif",
+                        fontWeight:600, letterSpacing:'0.06em', textTransform:'uppercase', padding:0,
+                      }}>{ru?'Очистить':'Clear done'}</button>
+                    )}
+                  </div>
+                  <div style={{ display:'flex', flexDirection:'column', gap:4, marginBottom:10, maxHeight:200, overflowY:'auto' }}>
+                    {grocery.length === 0 && (
+                      <div style={{ fontSize:'0.7rem', color:C.dim, padding:'6px 0' }}>{ru?'Список пуст':'List is empty'}</div>
+                    )}
+                    {grocery.map(g => (
+                      <div key={g.id} style={{
+                        display:'flex', alignItems:'center', gap:8, padding:'5px 6px',
+                        borderRadius:8, background:g.done?C.bg:'transparent',
+                        opacity:g.done?0.45:1, transition:'all 0.2s',
+                      }}>
+                        <div onClick={()=>toggleGrocery(g.id)} style={{
+                          width:18, height:18, borderRadius:5, flexShrink:0,
+                          border:`2px solid ${g.done?GROCERY_COLORS[g.cat]||C.sage:C.border}`,
+                          background:g.done?GROCERY_COLORS[g.cat]||C.sage:'transparent',
+                          cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center',
+                          color:'#fff', fontSize:'0.55rem', fontWeight:700, transition:'all 0.15s',
+                        }}>{g.done?'✓':''}</div>
+                        <span style={{ flex:1, fontSize:'0.75rem', textDecoration:g.done?'line-through':'none' }}>{g.text}</span>
+                        <span style={{
+                          fontSize:'0.52rem', fontWeight:700, letterSpacing:'0.06em', textTransform:'uppercase',
+                          padding:'2px 6px', borderRadius:6,
+                          color:GROCERY_COLORS[g.cat]||C.muted,
+                          background:(GROCERY_COLORS[g.cat]||C.muted)+'15',
+                        }}>{g.cat}</span>
+                        <button onClick={()=>setGrocery(p=>p.filter(x=>x.id!==g.id))} style={{
+                          background:'none', border:'none', color:C.dim, cursor:'pointer',
+                          fontSize:'0.65rem', padding:'1px 3px', borderRadius:4,
+                        }}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display:'flex', gap:4, borderTop:`1px solid ${C.border}`, paddingTop:8 }}>
+                    <select value={groceryCat} onChange={e=>setGroceryCat(e.target.value)} style={{ ...s.input, width:80, padding:'5px', fontSize:'0.65rem', cursor:'pointer' }}>
+                      {GROCERY_CATS.map(c=><option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <input value={groceryText} onChange={e=>setGroceryText(e.target.value)}
+                      onKeyDown={e=>e.key==='Enter'&&addGrocery()}
+                      placeholder={ru?'Добавить…':'Add item…'}
+                      style={{ ...s.input, flex:1, padding:'5px 8px', fontSize:'0.65rem' }} />
+                    <button onClick={addGrocery} style={{ ...s.btn(C.sage), padding:'5px 10px', fontSize:'0.6rem' }}>+</button>
                   </div>
                 </div>
 
