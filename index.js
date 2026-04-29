@@ -598,38 +598,61 @@ export default function BrockFamilyHub() {
                     <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.35rem' }}>
                       {ru?'Сегодня':'Today'} — {DAYS_FULL[now.getDay()]}
                     </div>
-                    <span style={{
-                      fontSize:'0.58rem', fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase',
-                      padding:'3px 10px', borderRadius:20, background:C.sageBg, color:C.sage
-                    }}>LIVE</span>
+                    <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+                      <button onClick={()=>setEventForm({ date: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}` })} style={{
+                        fontSize:'0.58rem', fontWeight:700, letterSpacing:'0.08em', textTransform:'uppercase',
+                        padding:'3px 10px', borderRadius:20, background:'transparent', color:C.muted,
+                        border:`1px solid ${C.border}`, cursor:'pointer'
+                      }}>+ Add</button>
+                      <span style={{
+                        fontSize:'0.58rem', fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase',
+                        padding:'3px 10px', borderRadius:20, background:C.sageBg, color:C.sage
+                      }}>LIVE</span>
+                    </div>
                   </div>
 
-                  {[
-                    { time:'7:30', period:'AM', title:'Kids Prep & School Dropoff', sub:'Recurring Mon/Wed/Fri', person:'Family', color:C.stone },
-                    { time:'9:30', period:'AM', title:'T-ball Game ⚾', sub:'📍 WAYA · 1314 Exposition Blvd', person:'Monroe', color:C.sage },
-                    { time:'5:00', period:'PM', title:'Family Walk / Pool Time', sub:'📍 Neighborhood', person:'Family', color:C.sky },
-                  ].map((evt,i) => {
-                    const mc = FAMILY_MEMBERS.find(m=>m.name===evt.person)
-                    return (
-                      <div key={i} style={{
-                        display:'flex', gap:12, padding:'12px 14px', borderRadius:10, marginBottom:8,
-                        borderLeft:`3px solid ${evt.color}`, background:evt.color+'08'
-                      }}>
-                        <div style={{ minWidth:50 }}>
-                          <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1rem', color:C.text }}>{evt.time}</div>
-                          <div style={{ fontSize:'0.52rem', textTransform:'uppercase', letterSpacing:'0.1em', color:C.muted }}>{evt.period}</div>
-                        </div>
-                        <div style={{ flex:1 }}>
-                          <div style={{ fontWeight:600, fontSize:'0.82rem' }}>{evt.title}</div>
-                          <div style={{ fontSize:'0.65rem', color:C.muted, marginTop:2 }}>{evt.sub}</div>
-                        </div>
-                        <span style={{
-                          fontSize:'0.55rem', fontWeight:700, letterSpacing:'0.06em', textTransform:'uppercase',
-                          padding:'2px 8px', borderRadius:8, background:evt.color+'15', color:evt.color, alignSelf:'flex-start'
-                        }}>{evt.person}</span>
+                  {(() => {
+                    const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`
+                    const todayEvts = events
+                      .filter(e => e.date === todayStr)
+                      .sort((a,b) => (a.time||'99:99').localeCompare(b.time||'99:99'))
+                    if (!todayEvts.length) return (
+                      <div style={{ textAlign:'center', padding:'24px 0', color:C.muted, fontSize:'0.75rem' }}>
+                        {ru ? 'Событий нет — добавьте первое!' : 'No events today — add one!'}
                       </div>
                     )
-                  })}
+                    return todayEvts.map((evt,i) => {
+                      let timeStr = '', period = ''
+                      if (evt.time) {
+                        const [h,m] = evt.time.split(':').map(Number)
+                        timeStr = `${h%12||12}:${String(m).padStart(2,'0')}`
+                        period = h < 12 ? 'AM' : 'PM'
+                      }
+                      const member = FAMILY_MEMBERS.find(fm => fm.color === evt.color)
+                      const sub = evt.location ? `📍 ${evt.location}` : evt.description || ''
+                      return (
+                        <div key={evt.id} style={{
+                          display:'flex', gap:12, padding:'12px 14px', borderRadius:10, marginBottom:8,
+                          borderLeft:`3px solid ${evt.color}`, background:evt.color+'08'
+                        }}>
+                          <div style={{ minWidth:50 }}>
+                            <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1rem', color:C.text }}>{timeStr}</div>
+                            <div style={{ fontSize:'0.52rem', textTransform:'uppercase', letterSpacing:'0.1em', color:C.muted }}>{period}</div>
+                          </div>
+                          <div style={{ flex:1 }}>
+                            <div style={{ fontWeight:600, fontSize:'0.82rem' }}>{evt.title}</div>
+                            {sub && <div style={{ fontSize:'0.65rem', color:C.muted, marginTop:2 }}>{sub}</div>}
+                          </div>
+                          {member && (
+                            <span style={{
+                              fontSize:'0.55rem', fontWeight:700, letterSpacing:'0.06em', textTransform:'uppercase',
+                              padding:'2px 8px', borderRadius:8, background:evt.color+'15', color:evt.color, alignSelf:'flex-start'
+                            }}>{member.name}</span>
+                          )}
+                        </div>
+                      )
+                    })
+                  })()}
                 </div>
 
                 {/* Tasks */}
