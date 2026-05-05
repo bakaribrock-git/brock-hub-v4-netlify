@@ -234,7 +234,13 @@ export default function BrockFamilyHub() {
 
   // Custom Camps (persisted)
   const [customCamps, setCustomCamps] = useState([])
+  const [hiddenCamps, setHiddenCamps] = useState([]) // ids of camps hidden from view
   const [campForm, setCampForm] = useState(null) // null = closed, {} = new, {..} = editing
+  const [campFormMode, setCampFormMode] = useState('quick') // 'quick' (AI) or 'manual'
+  const [campAiQuery, setCampAiQuery] = useState('')
+  const [campAiLoading, setCampAiLoading] = useState(false)
+  const [campAiError, setCampAiError] = useState(null)
+  const [showHidden, setShowHidden] = useState(false)
 
   // Events (persisted)
   const [events, setEvents]     = useState([])
@@ -295,6 +301,7 @@ export default function BrockFamilyHub() {
       { id:4, title:"Anastasia 6-month Checkup", date:'2026-05-11', time:'10:00', location:'Austin Regional Clinic', description:'Schedule with pediatrician', color:C.rose },
     ]))
     setCustomCamps(loadLS('customCamps', []))
+    setHiddenCamps(loadLS('hiddenCamps', []))
     setMounted(true)
   }, [])
 
@@ -306,6 +313,7 @@ export default function BrockFamilyHub() {
   useEffect(() => { if(mounted) saveLS('meals', meals) }, [meals, mounted])
   useEffect(() => { if(mounted) saveLS('events', events) }, [events, mounted])
   useEffect(() => { if(mounted) saveLS('customCamps', customCamps) }, [customCamps, mounted])
+  useEffect(() => { if(mounted) saveLS('hiddenCamps', hiddenCamps) }, [hiddenCamps, mounted])
 
   // Clock
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t) }, [])
@@ -355,6 +363,7 @@ export default function BrockFamilyHub() {
 
   // Schedule helpers
   const allCamps = [...CAMPS, ...customCamps]
+  const visibleCamps = showHidden ? allCamps : allCamps.filter(c => !hiddenCamps.includes(c.id))
   const setWeekCamp = (kid, wk, cid) => {
     setSchedule(p => cid ? { ...p, [`${kid}-${wk}`]: cid } : Object.fromEntries(Object.entries(p).filter(([k])=>k!==`${kid}-${wk}`)))
   }
@@ -362,12 +371,12 @@ export default function BrockFamilyHub() {
   const kidCost = kid => Object.entries(schedule).filter(([k])=>k.startsWith(`${kid}-`)).reduce((s,[,cid])=>s+(allCamps.find(c=>c.id===cid)?.costWk||0),0)
   const totalCost = kidCost('Monroe') + kidCost('Genevieve')
   const weeksPlanned = kid => Object.keys(schedule).filter(k=>k.startsWith(`${kid}-`)).length
-  const filteredCamps = campFilter === 'All' ? allCamps : allCamps.filter(c => c.tags.includes(campFilter) || c.type === campFilter)
+  const filteredCamps = campFilter === 'All' ? visibleCamps : visibleCamps.filter(c => c.tags.includes(campFilter) || c.type === campFilter)
 
   // Custom camp CRUD helpers
   const saveCamp = (form) => {
     if (!form.name?.trim()) return
-    if (form.id) {
+    if (form.id && !String(form.id).startsWith('builtin_')) {
       setCustomCamps(p => p.map(c => c.id === form.id ? { ...form } : c))
     } else {
       const newCamp = {
@@ -377,19 +386,88 @@ export default function BrockFamilyHub() {
         ageMin: Number(form.ageMin) || 0,
         ageMax: Number(form.ageMax) || 12,
         driveMins: Number(form.driveMins) || 0,
-        weeks: [1,2,3,4,5,6,7,8,9,10,11],
-        kids: form.kids || ['Monroe','Genevieve'],
-        tags: form.tags || ['Custom'],
+        weeks: form.weeks?.length ? form.weeks : [1,2,3,4,5,6,7,8,9,10,11],
+        kids: form.kids?.length ? form.kids : ['Monroe','Genevieve'],
+        tags: form.tags?.length ? form.tags : ['Custom'],
         color: form.color || C.sage,
         emoji: form.emoji || '🏕️',
       }
       setCustomCamps(p => [...p, newCamp])
     }
     setCampForm(null)
+    setCampFormMode('quick')
+    setCampAiQuery('')
+    setCampAiError(null)
   }
   const deleteCamp = (id) => {
     setCustomCamps(p => p.filter(c => c.id !== id))
     setSchedule(p => Object.fromEntries(Object.entries(p).filter(([,cid]) => cid !== id)))
+  }
+  const hideCamp = (id) => {
+    setHiddenCamps(p => p.includes(id) ? p : [...p, id])
+  }
+  const unhideCamp = (id) => setHiddenCamps(p => p.filter(x => x !== id))
+  const restoreAllHidden = () => setHiddenCamps([])
+
+  // AI: generate a complete camp object from a short query (name / URL / description)
+  const generateCampWithAI = async () => {
+    const q = campAiQuery.trim()
+    if (!q || campAiLoading) return
+    setCampAiLoading(true)
+    setCampAiError(null)
+    const tagOptions = ['STEAM','Full-Day','Multi','Gymnastics','Dance','Art','Sports','Swim','Outdoor','Music','Drama']
+    const colorPalette = { sage:C.sage, stone:C.stone, sky:C.sky, rose:C.rose, lavender:C.lavender }
+    const system = `You generate JSON data for a Brock-family Austin TX summer-camp planner.
+Given a short camp name, URL, or description, return ONLY a single valid JSON object (no markdown, no prose) with these fields:
+- name (string): full official camp name
+- type (string): short category — e.g. "Multi-Activity", "Gymnastics", "STEAM", "Sports", "Art", "Dance", "Swim", "Outdoor", "Music", "Drama"
+- emoji (string): one emoji that best represents the camp
+- ageMin (integer): minimum age
+- ageMax (integer): maximum age
+- costWk (integer): approximate USD per week (best estimate)
+- fullDay (boolean): whether a full-day option exists
+- location (string): Austin-area location or address
+- driveMins (integer): estimated drive minutes from central Austin
+- desc (string): one sentence under 110 chars describing the camp
+- tags (array of strings, 1–3 items): pick from ${JSON.stringify(tagOptions)}
+- colorKey (string): one of ${JSON.stringify(Object.keys(colorPalette))} — pick what best fits the camp's vibe
+- kids (array of strings, 1–3 items): from ["Monroe","Genevieve","Anastasia"] — pick based on the age range (Monroe age 5, Genevieve age 3, Anastasia under 1)
+If something is unknown, use a sensible Austin-typical estimate. Return ONLY the JSON object.`
+    try {
+      const res = await fetch('/api/ai', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:600, system, messages:[{ role:'user', content:q }] })
+      })
+      const data = await res.json()
+      let text = data.content?.[0]?.text || ''
+      text = text.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim()
+      const start = text.indexOf('{'); const end = text.lastIndexOf('}')
+      if (start === -1 || end === -1) throw new Error('No JSON in response')
+      const parsed = JSON.parse(text.slice(start, end+1))
+      const color = colorPalette[parsed.colorKey] || C.sage
+      setCampForm({
+        name: parsed.name || q,
+        type: parsed.type || 'Multi-Activity',
+        emoji: parsed.emoji || '🏕️',
+        ageMin: parsed.ageMin ?? 3,
+        ageMax: parsed.ageMax ?? 12,
+        costWk: parsed.costWk ?? 0,
+        fullDay: parsed.fullDay ?? true,
+        location: parsed.location || 'Austin, TX',
+        driveMins: parsed.driveMins ?? 15,
+        desc: parsed.desc || '',
+        tags: Array.isArray(parsed.tags) && parsed.tags.length ? parsed.tags : ['Custom'],
+        kids: Array.isArray(parsed.kids) && parsed.kids.length ? parsed.kids : ['Monroe','Genevieve'],
+        color,
+        weeks: [1,2,3,4,5,6,7,8,9,10,11],
+      })
+      setCampFormMode('manual') // switch to review mode so user can tweak before saving
+    } catch (err) {
+      setCampAiError('Could not generate camp details. Try a more specific name, or use Manual entry.')
+    } finally {
+      setCampAiLoading(false)
+    }
   }
 
   // Event CRUD helpers
@@ -894,7 +972,7 @@ export default function BrockFamilyHub() {
                     <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(210px,1fr))', gap:10, marginBottom:20 }}>
                       {SUMMER_WEEKS.map(week => {
                         const assigned = getWeekCamp(planKid, week.wk)
-                        const eligible = allCamps.filter(c => (c.kids||[]).includes(planKid) && (c.weeks||[]).includes(week.wk))
+                        const eligible = visibleCamps.filter(c => (c.kids||[]).includes(planKid) && (c.weeks||[]).includes(week.wk))
                         const isJul4 = week.wk === 5
                         return (
                           <div key={week.wk} style={{
@@ -990,30 +1068,42 @@ export default function BrockFamilyHub() {
                       </div>
                       <div style={{ display:'flex', alignItems:'center', gap:10 }}>
                         <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-                          <span style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1rem', color:C.sage }}>{allCamps.length}</span>
-                          <span style={{ fontSize:'0.62rem', color:C.muted }}>camps curated</span>
+                          <span style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1rem', color:C.sage }}>{visibleCamps.length}</span>
+                          <span style={{ fontSize:'0.62rem', color:C.muted }}>camps {hiddenCamps.length ? `· ${hiddenCamps.length} hidden` : 'curated'}</span>
                         </div>
-                        <button onClick={()=>setCampForm({ name:'', type:'', emoji:'🏕️', ageMin:3, ageMax:12, costWk:'', driveMins:'', location:'', desc:'', color:C.sage, kids:['Monroe','Genevieve'], tags:['Custom'] })} style={{ ...s.btn(), fontSize:'0.65rem', padding:'7px 14px' }}>+ Add Camp</button>
+                        <button onClick={()=>{ setCampFormMode('quick'); setCampAiQuery(''); setCampAiError(null); setCampForm({ name:'', type:'', emoji:'🏕️', ageMin:3, ageMax:12, costWk:'', driveMins:'', location:'', desc:'', color:C.sage, kids:['Monroe','Genevieve'], tags:['Custom'] }) }} style={{ ...s.btn(), fontSize:'0.65rem', padding:'7px 14px' }}>+ Add Camp</button>
                       </div>
                     </div>
 
                     {/* Filters */}
-                    <div style={{ display:'flex', gap:5, flexWrap:'wrap', marginBottom:16 }}>
+                    <div style={{ display:'flex', gap:5, flexWrap:'wrap', marginBottom:16, alignItems:'center' }}>
                       {['All','Sports','Gymnastics','Dance','STEAM','Art','Swim','Outdoor','Custom'].map(f => (
                         <button key={f} style={s.pill(campFilter===f)} onClick={()=>setCampFilter(f)}>{f}</button>
                       ))}
+                      {hiddenCamps.length > 0 && (
+                        <button onClick={()=>setShowHidden(v=>!v)} style={{ ...s.pill(showHidden), marginLeft:'auto' }} title="Toggle visibility of hidden camps">
+                          {showHidden ? '👁️ Hiding hidden' : `👁️‍🗨️ Show hidden (${hiddenCamps.length})`}
+                        </button>
+                      )}
+                      {hiddenCamps.length > 0 && showHidden && (
+                        <button onClick={restoreAllHidden} style={{ ...s.pill(false), color:C.rose }}>Restore all</button>
+                      )}
                     </div>
 
                     <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(300px,1fr))', gap:12 }}>
-                      {filteredCamps.map(camp => (
+                      {filteredCamps.map(camp => {
+                        const isCustom = String(camp.id).startsWith('custom_')
+                        const isHidden = hiddenCamps.includes(camp.id)
+                        return (
                         <div key={camp.id} style={{
-                          ...s.card({ borderLeft:`3px solid ${camp.color}`, display:'flex', flexDirection:'column' })
+                          ...s.card({ borderLeft:`3px solid ${camp.color}`, display:'flex', flexDirection:'column' }),
+                          opacity: isHidden ? 0.55 : 1
                         }}>
                           <div style={{ display:'flex', alignItems:'flex-start', gap:10, marginBottom:8 }}>
                             <span style={{ fontSize:'1.4rem', lineHeight:1 }}>{camp.emoji}</span>
                             <div style={{ flex:1 }}>
                               <div style={{ fontWeight:700, fontSize:'0.85rem', lineHeight:1.2 }}>{camp.name}</div>
-                              <div style={{ fontSize:'0.58rem', color:C.muted, marginTop:1 }}>{camp.type}</div>
+                              <div style={{ fontSize:'0.58rem', color:C.muted, marginTop:1 }}>{camp.type}{isHidden ? ' · hidden' : ''}</div>
                             </div>
                             <div style={{ textAlign:'right' }}>
                               <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.05rem', color:C.sage }}>${camp.costWk}</div>
@@ -1044,56 +1134,105 @@ export default function BrockFamilyHub() {
                                 fontFamily:"'Outfit',sans-serif", fontSize:'0.62rem', fontWeight:700, cursor:'pointer'
                               }}>+ {k}'s Plan</button>
                             ))}
-                            {camp.id.toString().startsWith('custom_') && (
-                              <>
-                                <button onClick={()=>setCampForm({...camp})} style={{ padding:'7px 10px', borderRadius:8, border:`1px solid ${C.border}`, background:C.bg, color:C.textSoft, fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', cursor:'pointer' }}>✏️</button>
-                                <button onClick={()=>deleteCamp(camp.id)} style={{ padding:'7px 10px', borderRadius:8, border:`1px solid ${C.rose}44`, background:C.roseBg, color:C.rose, fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', cursor:'pointer' }}>🗑️</button>
-                              </>
+                            {isCustom && (
+                              <button onClick={()=>{ setCampFormMode('manual'); setCampForm({...camp}) }} title="Edit" style={{ padding:'7px 10px', borderRadius:8, border:`1px solid ${C.border}`, background:C.bg, color:C.textSoft, fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', cursor:'pointer' }}>✏️</button>
+                            )}
+                            {isHidden ? (
+                              <button onClick={()=>unhideCamp(camp.id)} title="Restore" style={{ padding:'7px 10px', borderRadius:8, border:`1px solid ${C.sage}44`, background:C.sageBg, color:C.sage, fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', cursor:'pointer' }}>↩︎</button>
+                            ) : isCustom ? (
+                              <button onClick={()=>deleteCamp(camp.id)} title="Delete" style={{ padding:'7px 10px', borderRadius:8, border:`1px solid ${C.rose}44`, background:C.roseBg, color:C.rose, fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', cursor:'pointer' }}>🗑️</button>
+                            ) : (
+                              <button onClick={()=>hideCamp(camp.id)} title="Hide from list" style={{ padding:'7px 10px', borderRadius:8, border:`1px solid ${C.border}`, background:C.bg, color:C.muted, fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', cursor:'pointer' }}>✕</button>
                             )}
                           </div>
                         </div>
-                      ))}
+                        )
+                      })}
                     </div>
 
                     {/* Add/Edit Camp Modal */}
                     {campForm && (
                       <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.35)', zIndex:200, display:'flex', alignItems:'center', justifyContent:'center' }}>
                         <div style={{ ...s.card({ maxWidth:480, width:'100%', margin:16, padding:'24px 28px' }), position:'relative' }}>
-                          <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.25rem', marginBottom:16 }}>
+                          <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.25rem', marginBottom:8 }}>
                             {campForm.id ? 'Edit Camp' : 'Add New Camp'}
                           </div>
-                          <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                            {[['name','Camp Name','text'],['emoji','Emoji','text'],['type','Type (e.g. Sports)','text'],['location','Location','text'],['desc','Description','text']].map(([field,label,type]) => (
-                              <div key={field}>
-                                <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:3 }}>{label}</div>
-                                <input value={campForm[field]||''} onChange={e=>setCampForm(p=>({...p,[field]:e.target.value}))} style={{ ...s.input }} placeholder={label} />
+                          {!campForm.id && (
+                            <div style={{ display:'flex', gap:6, marginBottom:14 }}>
+                              <button onClick={()=>setCampFormMode('quick')} style={s.pill(campFormMode==='quick')}>✨ Quick add</button>
+                              <button onClick={()=>setCampFormMode('manual')} style={s.pill(campFormMode==='manual')}>✍️ Manual</button>
+                            </div>
+                          )}
+                          {!campForm.id && campFormMode === 'quick' ? (
+                            <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+                              <div style={{ fontSize:'0.7rem', color:C.textSoft, lineHeight:1.5 }}>
+                                Type a camp name, paste a website, or describe it briefly. The assistant will fill in the rest.
                               </div>
-                            ))}
-                            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-                              {[['costWk','$/week'],['driveMins','Drive min'],['ageMin','Age min'],['ageMax','Age max']].map(([field,label]) => (
-                                <div key={field}>
-                                  <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:3 }}>{label}</div>
-                                  <input type="number" value={campForm[field]||''} onChange={e=>setCampForm(p=>({...p,[field]:e.target.value}))} style={{ ...s.input }} placeholder={label} />
+                              <textarea
+                                value={campAiQuery}
+                                onChange={e=>setCampAiQuery(e.target.value)}
+                                onKeyDown={e=>{ if(e.key==='Enter' && (e.metaKey||e.ctrlKey)) generateCampWithAI() }}
+                                placeholder="e.g. Camp Doublecreek horseback riding Pflugerville"
+                                rows={3}
+                                style={{ ...s.input, resize:'vertical', minHeight:70, fontFamily:"'Outfit',sans-serif" }}
+                              />
+                              {campAiError && <div style={{ fontSize:'0.65rem', color:C.rose }}>{campAiError}</div>}
+                              <div style={{ fontSize:'0.6rem', color:C.muted }}>
+                                ⓘ Estimates fill in automatically. You'll review before saving.
+                              </div>
+                              <div style={{ display:'flex', gap:8, marginTop:6 }}>
+                                <button onClick={generateCampWithAI} disabled={campAiLoading || !campAiQuery.trim()} style={{ ...s.btn(), flex:1, opacity:(campAiLoading||!campAiQuery.trim())?0.6:1 }}>
+                                  {campAiLoading ? 'Generating…' : '✨ Generate'}
+                                </button>
+                                <button onClick={()=>{ setCampForm(null); setCampFormMode('quick'); setCampAiQuery(''); setCampAiError(null) }} style={{ flex:1, padding:'9px', borderRadius:10, border:`1px solid ${C.border}`, background:C.bg, color:C.textSoft, fontFamily:"'Outfit',sans-serif", fontSize:'0.7rem', cursor:'pointer' }}>Cancel</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+                                {[['name','Camp Name','text'],['emoji','Emoji','text'],['type','Type (e.g. Sports)','text'],['location','Location','text'],['desc','Description','text']].map(([field,label,type]) => (
+                                  <div key={field}>
+                                    <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:3 }}>{label}</div>
+                                    <input value={campForm[field]||''} onChange={e=>setCampForm(p=>({...p,[field]:e.target.value}))} style={{ ...s.input }} placeholder={label} />
+                                  </div>
+                                ))}
+                                <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+                                  {[['costWk','$/week'],['driveMins','Drive min'],['ageMin','Age min'],['ageMax','Age max']].map(([field,label]) => (
+                                    <div key={field}>
+                                      <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:3 }}>{label}</div>
+                                      <input type="number" value={campForm[field]||''} onChange={e=>setCampForm(p=>({...p,[field]:e.target.value}))} style={{ ...s.input }} placeholder={label} />
+                                    </div>
+                                  ))}
                                 </div>
-                              ))}
-                            </div>
-                            <div>
-                              <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:6 }}>Kids</div>
-                              <div style={{ display:'flex', gap:6 }}>
-                                {['Monroe','Genevieve','Anastasia'].map(k => {
-                                  const sel = (campForm.kids||[]).includes(k)
-                                  const m = FAMILY_MEMBERS.find(fm=>fm.name===k)
-                                  return (
-                                    <button key={k} onClick={()=>setCampForm(p=>({...p,kids:sel?p.kids.filter(x=>x!==k):[...(p.kids||[]),k]}))} style={s.pill(sel, m?.color)}>{k}</button>
-                                  )
-                                })}
+                                <div>
+                                  <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:6 }}>Kids</div>
+                                  <div style={{ display:'flex', gap:6 }}>
+                                    {['Monroe','Genevieve','Anastasia'].map(k => {
+                                      const sel = (campForm.kids||[]).includes(k)
+                                      const m = FAMILY_MEMBERS.find(fm=>fm.name===k)
+                                      return (
+                                        <button key={k} onClick={()=>setCampForm(p=>({...p,kids:sel?p.kids.filter(x=>x!==k):[...(p.kids||[]),k]}))} style={s.pill(sel, m?.color)}>{k}</button>
+                                      )
+                                    })}
+                                  </div>
+                                </div>
+                                {Array.isArray(campForm.tags) && campForm.tags.length > 0 && (
+                                  <div>
+                                    <div style={{ fontSize:'0.6rem', color:C.muted, marginBottom:6 }}>Tags</div>
+                                    <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+                                      {campForm.tags.map(t => (
+                                        <span key={t} style={{ ...s.pill(true), cursor:'default' }}>{t}</span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
-                            </div>
-                          </div>
-                          <div style={{ display:'flex', gap:8, marginTop:18 }}>
-                            <button onClick={()=>saveCamp(campForm)} style={{ ...s.btn(), flex:1 }}>💾 Save</button>
-                            <button onClick={()=>setCampForm(null)} style={{ flex:1, padding:'9px', borderRadius:10, border:`1px solid ${C.border}`, background:C.bg, color:C.textSoft, fontFamily:"'Outfit',sans-serif", fontSize:'0.7rem', cursor:'pointer' }}>Cancel</button>
-                          </div>
+                              <div style={{ display:'flex', gap:8, marginTop:18 }}>
+                                <button onClick={()=>saveCamp(campForm)} style={{ ...s.btn(), flex:1 }}>💾 Save</button>
+                                <button onClick={()=>{ setCampForm(null); setCampFormMode('quick'); setCampAiQuery(''); setCampAiError(null) }} style={{ flex:1, padding:'9px', borderRadius:10, border:`1px solid ${C.border}`, background:C.bg, color:C.textSoft, fontFamily:"'Outfit',sans-serif", fontSize:'0.7rem', cursor:'pointer' }}>Cancel</button>
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
                     )}
