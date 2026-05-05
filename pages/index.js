@@ -218,8 +218,25 @@ function buildGCalUrl(event) {
   return `${base}&text=${title}&dates=${dates}&details=${details}&location=${location}`
 }
 
+// ─── RESPONSIVE HOOK ─────────────────────────────────────────────
+function useIsMobile(breakpoint = 768) {
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia(`(max-width: ${breakpoint}px)`)
+    const update = () => setIsMobile(mq.matches)
+    update()
+    mq.addEventListener ? mq.addEventListener('change', update) : mq.addListener(update)
+    return () => {
+      mq.removeEventListener ? mq.removeEventListener('change', update) : mq.removeListener(update)
+    }
+  }, [breakpoint])
+  return isMobile
+}
+
 // ─── MAIN COMPONENT ─────────────────────────────────────────────
 export default function BrockFamilyHub() {
+  const isMobile = useIsMobile(768)
   const [tab, setTab]           = useState('home')
   const [plannerTab, setPlannerTab] = useState('scenario')
   const [lang, setLang]         = useState('en')
@@ -480,54 +497,73 @@ export default function BrockFamilyHub() {
     <>
       <Head>
         <title>Brock Family Hub</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+        <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: dark)" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Brock Hub" />
+        <meta name="format-detection" content="telephone=yes" />
+        <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%237C9A82'/%3E%3Ctext x='50%25' y='58%25' font-size='110' text-anchor='middle' fill='white' font-family='-apple-system,sans-serif' font-weight='700'%3EB%3C/text%3E%3C/svg%3E" />
         <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
       </Head>
 
-      <div style={{ fontFamily:"'Outfit',sans-serif", background:C.bg, minHeight:'100vh', color:C.text }}>
+      <div style={{ fontFamily:"'Outfit',sans-serif", background:C.bg, minHeight:'100vh', color:C.text, paddingBottom: isMobile ? 'calc(64px + env(safe-area-inset-bottom))' : 0 }}>
 
         {/* ═══ TOP BAR ═══════════════════════════════════════════ */}
-        <div style={{
+        <div className="bfh-safe-top" style={{
           display:'flex', alignItems:'center', justifyContent:'space-between',
-          padding:'12px 24px', background:C.panel, borderBottom:`1px solid ${C.border}`,
+          padding: isMobile ? '10px 16px' : '12px 24px',
+          background:C.panel, borderBottom:`1px solid ${C.border}`,
           position:'sticky', top:0, zIndex:100, boxShadow:'0 1px 4px rgba(0,0,0,0.03)',
+          gap: 8,
         }}>
-          <div style={{ display:'flex', alignItems:'baseline', gap:10 }}>
-            <span style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.15rem', fontWeight:400, color:C.text }}>
+          <div style={{ display:'flex', alignItems:'baseline', gap:10, minWidth:0 }}>
+            <span style={{ fontFamily:"'DM Serif Display',serif", fontSize: isMobile ? '1.05rem' : '1.15rem', fontWeight:400, color:C.text, whiteSpace:'nowrap' }}>
               Brock <span style={{ color:C.sage }}>Family</span> Hub
             </span>
-            <span style={{ fontSize:'0.52rem', letterSpacing:'0.14em', textTransform:'uppercase', color:C.dim }}>Austin · 78703</span>
+            {!isMobile && (
+              <span style={{ fontSize:'0.52rem', letterSpacing:'0.14em', textTransform:'uppercase', color:C.dim }}>Austin · 78703</span>
+            )}
           </div>
 
-          <div style={{ display:'flex', gap:4, flexWrap:'wrap', justifyContent:'center' }}>
-            {[['home','🏠 Home'],['planner','📅 Planner'],['assistant','🤖 Assistant'],['todo','✅ To-Do']].map(([id,lbl]) => (
-              <button key={id} style={s.tabBtn(tab===id)} onClick={()=>setTab(id)}>{lbl}</button>
-            ))}
-          </div>
+          {!isMobile && (
+            <div style={{ display:'flex', gap:4, flexWrap:'wrap', justifyContent:'center' }}>
+              {[['home','🏠 Home'],['planner','📅 Planner'],['assistant','🤖 Assistant'],['todo','✅ To-Do']].map(([id,lbl]) => (
+                <button key={id} style={s.tabBtn(tab===id)} onClick={()=>setTab(id)}>{lbl}</button>
+              ))}
+            </div>
+          )}
 
-          <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+          <div style={{ display:'flex', alignItems:'center', gap: isMobile ? 6 : 10 }}>
             <div style={{ display:'flex', background:C.bg, borderRadius:20, overflow:'hidden', border:`1px solid ${C.border}` }}>
               {[['EN','en'],['РУ','ru']].map(([lbl,code]) => (
                 <button key={code} onClick={()=>setLang(code)} style={{
-                  padding:'4px 12px', border:'none', cursor:'pointer',
+                  padding: isMobile ? '6px 10px' : '4px 12px', border:'none', cursor:'pointer',
                   fontFamily:"'Outfit',sans-serif", fontSize:'0.6rem', fontWeight:700,
                   background:lang===code?C.sage:'transparent',
                   color:lang===code?'#fff':C.muted, transition:'all 0.18s'
                 }}>{lbl}</button>
               ))}
             </div>
-            <span style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.15rem', fontWeight:400, color:C.textSoft }}>
+            <span style={{ fontFamily:"'DM Serif Display',serif", fontSize: isMobile ? '0.95rem' : '1.15rem', fontWeight:400, color:C.textSoft, whiteSpace:'nowrap' }}>
               {fmtTime(now)}
             </span>
           </div>
         </div>
 
         {/* ═══ CONTENT ═══════════════════════════════════════════ */}
-        <div style={{ padding:'20px 24px', maxWidth:1400, margin:'0 auto' }}>
+        <div style={{ padding: isMobile ? '14px 14px' : '20px 24px', maxWidth:1400, margin:'0 auto' }}>
 
           {/* ── HOME TAB ──────────────────────────────────────── */}
           {tab === 'home' && (
-            <div style={{ display:'grid', gridTemplateColumns:'260px 1fr 280px', gap:16, alignItems:'start' }}>
+            <div style={{
+              display:'grid',
+              gridTemplateColumns: isMobile ? '1fr' : '260px 1fr 280px',
+              gap: isMobile ? 12 : 16,
+              alignItems:'start'
+            }}>
 
               {/* LEFT COLUMN */}
               <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
@@ -821,17 +857,37 @@ export default function BrockFamilyHub() {
 
           {/* ── PLANNER TAB ─────────────────────────────────── */}
           {tab === 'planner' && (
-            <div style={{ display:'grid', gridTemplateColumns:'200px 1fr', gap:16, alignItems:'start' }}>
+            <div style={{
+              display:'grid',
+              gridTemplateColumns: isMobile ? '1fr' : '200px 1fr',
+              gap: isMobile ? 12 : 16,
+              alignItems:'start'
+            }}>
 
-              {/* Sidebar nav */}
-              <div style={{ ...s.card({ padding:'10px 8px' }), position:'sticky', top:80 }}>
-                <div style={{ fontSize:'0.52rem', letterSpacing:'0.16em', textTransform:'uppercase', color:C.muted, fontWeight:700, padding:'4px 10px 10px' }}>Planner</div>
+              {/* Sidebar nav (desktop) / Horizontal pill scroller (mobile) */}
+              <div className={isMobile ? 'bfh-hscroll' : ''} style={isMobile ? {
+                display:'flex', gap:6, padding:'2px 0 6px',
+              } : { ...s.card({ padding:'10px 8px' }), position:'sticky', top:80 }}>
+                {!isMobile && (
+                  <div style={{ fontSize:'0.52rem', letterSpacing:'0.16em', textTransform:'uppercase', color:C.muted, fontWeight:700, padding:'4px 10px 10px' }}>Planner</div>
+                )}
                 {[
                   ['scenario','🗓️','Summer Scenario Builder'],
                   ['camps','🏕️','Camps'],
                   ['events','📆','Events'],
                 ].map(([id,icon,label]) => (
-                  <button key={id} onClick={()=>setPlannerTab(id)} style={{
+                  <button key={id} onClick={()=>setPlannerTab(id)} style={isMobile ? {
+                    flexShrink: 0,
+                    padding: '10px 14px',
+                    borderRadius: 999,
+                    border: `1px solid ${plannerTab===id ? C.sage : C.border}`,
+                    background: plannerTab===id ? C.sage+'18' : C.panel,
+                    color: plannerTab===id ? C.sage : C.textSoft,
+                    fontFamily: "'Outfit',sans-serif", fontSize:'0.78rem',
+                    fontWeight: plannerTab===id ? 700 : 500,
+                    cursor:'pointer', display:'flex', alignItems:'center', gap:6,
+                    whiteSpace:'nowrap',
+                  } : {
                     display:'flex', alignItems:'center', gap:8, width:'100%', padding:'9px 10px',
                     borderRadius:9, border:'none', cursor:'pointer', textAlign:'left',
                     fontFamily:"'Outfit',sans-serif", fontSize:'0.72rem', fontWeight:plannerTab===id?700:500,
@@ -840,7 +896,7 @@ export default function BrockFamilyHub() {
                     borderLeft:`3px solid ${plannerTab===id?C.sage:'transparent'}`,
                     transition:'all 0.15s',
                   }}>
-                    <span style={{ fontSize:'0.9rem' }}>{icon}</span>{label}
+                    <span style={{ fontSize:'0.95rem' }}>{icon}</span>{isMobile ? label.split(' ')[0] : label}
                   </button>
                 ))}
               </div>
@@ -851,27 +907,34 @@ export default function BrockFamilyHub() {
                 {/* ── SCENARIO BUILDER ── */}
                 {plannerTab === 'scenario' && (
                   <div>
-                    <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:18 }}>
+                    <div style={{
+                      display:'flex',
+                      flexDirection: isMobile ? 'column' : 'row',
+                      alignItems: isMobile ? 'stretch' : 'flex-start',
+                      justifyContent:'space-between',
+                      gap: isMobile ? 12 : 0,
+                      marginBottom:18
+                    }}>
                       <div>
-                        <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.6rem' }}>
+                        <div style={{ fontFamily:"'DM Serif Display',serif", fontSize: isMobile ? '1.4rem' : '1.6rem' }}>
                           Summer <span style={{ color:C.sage }}>Scenario Builder</span>
                         </div>
                         <div style={{ fontSize:'0.65rem', color:C.muted, marginTop:3 }}>
                           Jun 1 – Aug 14, 2026 · 11 weeks · Assign camps week by week · Changes auto-save
                         </div>
                       </div>
-                      <div style={{ display:'flex', gap:10 }}>
+                      <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
                         {['Monroe','Genevieve'].map(k => {
                           const m = FAMILY_MEMBERS.find(fm=>fm.name===k)
                           return (
-                            <div key={k} style={{ ...s.card({ textAlign:'center', minWidth:110 }) }}>
+                            <div key={k} style={{ ...s.card({ textAlign:'center', minWidth: isMobile ? 0 : 110, flex: isMobile ? 1 : 'unset' }) }}>
                               <div style={{ fontSize:'0.55rem', letterSpacing:'0.1em', textTransform:'uppercase', color:m?.color, marginBottom:3, fontWeight:700 }}>{k}</div>
                               <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.3rem', color:C.sage }}>${kidCost(k).toLocaleString()}</div>
                               <div style={{ fontSize:'0.56rem', color:C.muted }}>{weeksPlanned(k)}/11 weeks</div>
                             </div>
                           )
                         })}
-                        <div style={{ ...s.card({ textAlign:'center', minWidth:100, borderColor:C.sage+'44', background:C.sageBg }) }}>
+                        <div style={{ ...s.card({ textAlign:'center', minWidth: isMobile ? 0 : 100, flex: isMobile ? 1 : 'unset', borderColor:C.sage+'44', background:C.sageBg }) }}>
                           <div style={{ fontSize:'0.55rem', letterSpacing:'0.1em', textTransform:'uppercase', color:C.sage, marginBottom:3, fontWeight:700 }}>Total</div>
                           <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.3rem', color:C.sage }}>${totalCost.toLocaleString()}</div>
                           <div style={{ fontSize:'0.56rem', color:C.muted }}>summer budget</div>
@@ -979,7 +1042,14 @@ export default function BrockFamilyHub() {
                 {/* ── CAMPS SUBMODULE ── */}
                 {plannerTab === 'camps' && (
                   <div>
-                    <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:16 }}>
+                    <div style={{
+                      display:'flex',
+                      flexDirection: isMobile ? 'column' : 'row',
+                      alignItems: isMobile ? 'stretch' : 'flex-start',
+                      justifyContent:'space-between',
+                      gap: isMobile ? 10 : 0,
+                      marginBottom:16
+                    }}>
                       <div>
                         <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.6rem' }}>
                           Austin Summer <span style={{ color:C.sage }}>Camps 2026</span>
@@ -1057,8 +1127,19 @@ export default function BrockFamilyHub() {
 
                     {/* Add/Edit Camp Modal */}
                     {campForm && (
-                      <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.35)', zIndex:200, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                        <div style={{ ...s.card({ maxWidth:480, width:'100%', margin:16, padding:'24px 28px' }), position:'relative' }}>
+                      <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.35)', zIndex:200, display:'flex', alignItems: isMobile ? 'flex-end' : 'center', justifyContent:'center' }}>
+                        <div style={{
+                          ...s.card({
+                            maxWidth: isMobile ? '100%' : 480,
+                            width:'100%',
+                            margin: isMobile ? 0 : 16,
+                            padding: isMobile ? '20px 18px calc(20px + env(safe-area-inset-bottom))' : '24px 28px',
+                            borderRadius: isMobile ? '20px 20px 0 0' : 14,
+                            maxHeight: isMobile ? '90vh' : '90vh',
+                            overflowY: 'auto',
+                          }),
+                          position:'relative'
+                        }}>
                           <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.25rem', marginBottom:16 }}>
                             {campForm.id ? 'Edit Camp' : 'Add New Camp'}
                           </div>
@@ -1103,7 +1184,14 @@ export default function BrockFamilyHub() {
                 {/* ── EVENTS SUBMODULE ── */}
                 {plannerTab === 'events' && (
                   <div>
-                    <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:16 }}>
+                    <div style={{
+                      display:'flex',
+                      flexDirection: isMobile ? 'column' : 'row',
+                      alignItems: isMobile ? 'stretch' : 'flex-start',
+                      justifyContent:'space-between',
+                      gap: isMobile ? 10 : 0,
+                      marginBottom:16
+                    }}>
                       <div>
                         <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.6rem' }}>
                           Family <span style={{ color:C.sage }}>Events</span>
@@ -1158,8 +1246,19 @@ export default function BrockFamilyHub() {
 
                     {/* Add/Edit Event Modal */}
                     {eventForm && (
-                      <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.35)', zIndex:200, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                        <div style={{ ...s.card({ maxWidth:460, width:'100%', margin:16, padding:'24px 28px' }), position:'relative' }}>
+                      <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.35)', zIndex:200, display:'flex', alignItems: isMobile ? 'flex-end' : 'center', justifyContent:'center' }}>
+                        <div style={{
+                          ...s.card({
+                            maxWidth: isMobile ? '100%' : 460,
+                            width:'100%',
+                            margin: isMobile ? 0 : 16,
+                            padding: isMobile ? '20px 18px calc(20px + env(safe-area-inset-bottom))' : '24px 28px',
+                            borderRadius: isMobile ? '20px 20px 0 0' : 14,
+                            maxHeight: '90vh',
+                            overflowY: 'auto',
+                          }),
+                          position:'relative'
+                        }}>
                           <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.25rem', marginBottom:16 }}>
                             {eventForm.id ? 'Edit Event' : 'New Event'}
                           </div>
@@ -1290,10 +1389,19 @@ export default function BrockFamilyHub() {
 
           {/* ── ASSISTANT TAB ──────────────────────────────── */}
           {tab === 'assistant' && (
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 300px', gap:14, height:'calc(100vh - 140px)' }}>
+            <div style={{
+              display:'grid',
+              gridTemplateColumns: isMobile ? '1fr' : '1fr 300px',
+              gap: isMobile ? 10 : 14,
+              height: isMobile ? 'auto' : 'calc(100vh - 140px)'
+            }}>
 
               {/* Chat */}
-              <div style={{ ...s.card({ display:'flex', flexDirection:'column' }) }}>
+              <div style={{ ...s.card({
+                display:'flex', flexDirection:'column',
+                height: isMobile ? 'calc(100vh - 240px)' : 'auto',
+                minHeight: isMobile ? 360 : 'auto',
+              }) }}>
                 <div style={{ marginBottom:12 }}>
                   <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:'1.35rem' }}>
                     Family <span style={{ color:C.sage }}>AI Assistant</span>
@@ -1382,6 +1490,63 @@ export default function BrockFamilyHub() {
         }}>
           Brock Family Hub v2.0 · Austin, TX · Built with ❤️
         </div>
+
+        {/* ═══ MOBILE BOTTOM TAB BAR (iPhone) ════════════════════ */}
+        {isMobile && (
+          <nav
+            aria-label="Primary"
+            style={{
+              position:'fixed', left:0, right:0, bottom:0, zIndex:120,
+              background:'rgba(255,255,255,0.92)',
+              backdropFilter:'saturate(180%) blur(20px)',
+              WebkitBackdropFilter:'saturate(180%) blur(20px)',
+              borderTop:`1px solid ${C.border}`,
+              paddingBottom:'env(safe-area-inset-bottom)',
+              boxShadow:'0 -2px 12px rgba(0,0,0,0.04)',
+            }}
+          >
+            <div style={{
+              display:'grid', gridTemplateColumns:'repeat(4, 1fr)',
+              padding:'6px 4px',
+            }}>
+              {[
+                ['home','🏠','Home'],
+                ['planner','📅','Planner'],
+                ['assistant','🤖','Assistant'],
+                ['todo','✅','To-Do'],
+              ].map(([id,icon,label]) => {
+                const active = tab === id
+                return (
+                  <button
+                    key={id}
+                    onClick={()=>setTab(id)}
+                    aria-label={label}
+                    aria-current={active ? 'page' : undefined}
+                    style={{
+                      display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
+                      gap:2, padding:'8px 4px', minHeight:54,
+                      border:'none', background:'transparent', cursor:'pointer',
+                      color: active ? C.sage : C.muted,
+                      transition:'color 0.15s, transform 0.1s',
+                    }}
+                  >
+                    <span style={{
+                      fontSize:'1.35rem', lineHeight:1,
+                      transform: active ? 'translateY(-1px)' : 'none',
+                      filter: active ? 'none' : 'grayscale(0.25)',
+                    }}>{icon}</span>
+                    <span style={{
+                      fontFamily:"'Outfit',sans-serif",
+                      fontSize:'0.62rem',
+                      fontWeight: active ? 700 : 500,
+                      letterSpacing:'0.02em',
+                    }}>{label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
+        )}
       </div>
     </>
   )

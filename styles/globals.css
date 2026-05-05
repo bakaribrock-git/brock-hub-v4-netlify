@@ -3,24 +3,52 @@ html, body {
   margin: 0;
   padding: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background-color: #f5f5f5;
+  background-color: #F7F6F3;
+  /* iOS: smoother scroll + prevent overscroll bounce on body */
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
 }
 
 * {
   box-sizing: border-box;
 }
 
-main {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
+/* iOS momentum scrolling on any scrollable container */
+*[style*="overflow"] {
+  -webkit-overflow-scrolling: touch;
 }
 
-h1 {
-  color: #333;
+/* Tap targets: remove iOS gray flash, allow callout where useful */
+button, a, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
-p {
-  color: #666;
-  line-height: 1.6;
+/* Inputs: prevent iOS zoom on focus by ensuring >=16px on small screens.
+   Desktop sizes are preserved by the inline 0.78rem rule, which is only
+   overridden on phones. */
+@media (max-width: 640px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Safe-area helpers for iPhone notch / home indicator */
+.bfh-safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.bfh-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Hide scrollbars on horizontal pill scrollers (iOS Safari) */
+.bfh-hscroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.bfh-hscroll::-webkit-scrollbar {
+  display: none;
 }
